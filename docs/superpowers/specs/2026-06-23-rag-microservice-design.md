@@ -1,37 +1,37 @@
-# RAG Microservice Design
+# RAG 微服务设计
 
-Date: 2026-06-23
+日期：2026-06-23
 
-## Goal
+## 目标
 
-Turn the current RAG project into a lightweight RAG service that can be called by a future Agent service over HTTP. The RAG service should return evidence packages, not final user-facing answers. Agent orchestration, tool choice, memory policy, and final answer generation will be handled outside this service.
+把当前 RAG 项目改造成一个可以被未来 Agent 服务通过 HTTP 调用的轻量 RAG 服务。RAG 服务只返回证据包，不直接生成面向用户的最终答案。Agent 编排、工具选择、记忆策略和最终答案生成都放在 RAG 服务之外。
 
-## Scope
+## 范围
 
-This phase focuses only on the RAG microservice boundary.
+这一阶段只关注 RAG 微服务边界。
 
-In scope:
+包含：
 
-- Add a retrieval-first RAG service contract.
-- Keep RAG responsible for Chroma vector retrieval, optional hybrid retrieval, rerank, metadata filters, and optional graph evidence.
-- Add a standalone query understanding module inside this repository.
-- Add an optional intent/query-understanding endpoint that Agent and RAG can both use later.
-- Make query understanding opt-in for RAG retrieval.
+- 新增以检索为中心的 RAG 服务契约。
+- 让 RAG 负责 Chroma 向量检索、可选 hybrid 检索、rerank、元数据过滤和可选图谱证据。
+- 在当前仓库内新增独立的 query understanding 模块。
+- 新增可选的意图识别 / 查询理解接口，后续 Agent 和 RAG 都可以复用。
+- RAG 检索中的 query understanding 默认关闭，只有调用方显式开启才执行。
 
-Out of scope:
+不包含：
 
-- Building the Agent base.
-- Making Agent call the RAG service.
-- Splitting this repository into multiple deployable projects.
-- Docker Compose or service discovery.
-- Final answer generation inside the RAG evidence endpoint.
+- 搭建 Agent 底座。
+- 让 Agent 调用 RAG 服务。
+- 把当前仓库拆成多个独立部署项目。
+- Docker Compose、服务发现等部署工程。
+- 在 RAG 证据接口里生成最终答案。
 
-## Architecture
+## 架构
 
-The first implementation remains one repository and one FastAPI process, but with service boundaries that can later be split into separate deployables.
+第一阶段仍然保持一个仓库、一个 FastAPI 进程，但代码和 HTTP 契约按未来可拆分的服务边界来组织。
 
 ```text
-Future Agent
+未来 Agent
   |
   | HTTP
   v
@@ -41,45 +41,45 @@ RAG Service
   - GET  /api/rag/health
   |
   v
-RAG internals
-  - query_understanding module
+RAG 内部模块
+  - query_understanding 模块
   - retrieval.py
   - hybrid.py
   - reranking.py
   - graph_retrieval.py
   - Chroma
-  - optional Neo4j
+  - 可选 Neo4j
 ```
 
-The existing frontend/backend endpoints can remain for now. New microservice-oriented endpoints should be introduced alongside them with a clean contract.
+现有前端管理接口可以暂时保留。新的微服务接口会作为更清晰的契约并行加入。
 
-## Responsibilities
+## 职责边界
 
 ### RAG Service
 
-The RAG service owns evidence retrieval.
+RAG Service 只负责证据检索。
 
-It should:
+它应该负责：
 
-- Accept a query from an Agent or caller.
-- Optionally run query understanding when explicitly enabled.
-- Retrieve vector contexts from Chroma.
-- Optionally run exact match, lexical search, query rewrite, rerank, and graph retrieval.
-- Return contexts, graph evidence, sources, metadata, and warnings.
-- Avoid generating final answers in `/api/rag/retrieve`.
+- 接收 Agent 或其他调用方传来的 query。
+- 在调用方显式开启时运行 query understanding。
+- 从 Chroma 检索向量上下文。
+- 可选执行精确匹配、关键词检索、query rewrite、rerank 和图谱检索。
+- 返回 contexts、graph evidence、sources、metadata 和 warnings。
+- 避免在 `/api/rag/retrieve` 中生成最终答案。
 
-It should not:
+它不应该负责：
 
-- Decide the full Agent plan.
-- Manage long-term Agent memory.
-- Choose external tools.
-- Produce the final user-facing answer for the Agent flow.
+- 决定完整 Agent 计划。
+- 管理 Agent 长期记忆。
+- 选择外部工具。
+- 为 Agent 流程生成最终用户答案。
 
-### Query Understanding Module
+### Query Understanding 模块
 
-Query understanding is treated as an intent/query-normalization capability. It is useful to both RAG and future Agent flows, so it should be isolated from retrieval implementation details.
+Query understanding 被视为一种意图识别 / 查询标准化能力。它不只服务 RAG，也会服务未来 Agent，所以要从 retrieval 细节中独立出来。
 
-For now it lives in this repository:
+当前先放在同一个仓库中：
 
 ```text
 rag_app/query_understanding/
@@ -89,26 +89,26 @@ rag_app/query_understanding/
   semantic_filter.py
 ```
 
-Later it can become a separate service without changing the public contract much.
+以后如果复用压力变大，可以把它拆成独立服务，同时尽量保持公开接口稳定。
 
-The module should support:
+模块需要支持：
 
-- `enabled=false`: return the original query unchanged.
-- `enabled=true` with `strategy=semantic_filter`: select relevant conversation messages, drop noisy history, and produce a standalone retrieval query.
+- `enabled=false`：不处理多轮上下文，直接返回原始 query。
+- `enabled=true` 且 `strategy=semantic_filter`：选择相关历史消息、丢弃噪声历史，并生成独立检索 query。
 
-`semantic_filter` includes the role that simpler systems call condense. The API should not expose a separate `condense` mode.
+`semantic_filter` 包含很多简化系统里所谓的 condense 能力。API 层不再暴露单独的 `condense` 模式。
 
-### Future Agent
+### 未来 Agent
 
-The future Agent should usually send a clean query directly to RAG. When the Agent wants RAG to help with noisy multi-turn context, it can enable query understanding and pass conversation messages.
+未来 Agent 默认应该把已经处理干净的 query 传给 RAG。当 Agent 希望 RAG 帮忙处理带噪声的多轮上下文时，可以显式开启 query understanding，并传入 conversation messages。
 
-## API Contract
+## API 契约
 
 ### `GET /api/rag/health`
 
-Returns whether the RAG retrieval service is available.
+返回 RAG 检索服务是否可用。
 
-Example response:
+示例响应：
 
 ```json
 {
@@ -121,9 +121,9 @@ Example response:
 
 ### `POST /api/intent/understand`
 
-Runs query understanding without retrieval. This endpoint exists so the future Agent can reuse the same query understanding module directly.
+只运行 query understanding，不执行检索。这个接口的目的是让未来 Agent 可以直接复用同一套查询理解能力。
 
-Example request:
+示例请求：
 
 ```json
 {
@@ -148,7 +148,7 @@ Example request:
 }
 ```
 
-Example response:
+示例响应：
 
 ```json
 {
@@ -163,9 +163,9 @@ Example response:
 
 ### `POST /api/rag/retrieve`
 
-Retrieves evidence for a query.
+为一个 query 检索证据。
 
-Example request:
+示例请求：
 
 ```json
 {
@@ -210,7 +210,7 @@ Example request:
 }
 ```
 
-Minimal request:
+最小请求：
 
 ```json
 {
@@ -218,7 +218,7 @@ Minimal request:
 }
 ```
 
-Example response:
+示例响应：
 
 ```json
 {
@@ -296,42 +296,42 @@ Example response:
 }
 ```
 
-## Query Understanding Behavior
+## Query Understanding 行为
 
-The default is off.
+默认关闭。
 
-When off:
+关闭时：
 
 ```text
 standalone query = original query
 ```
 
-When `semantic_filter` is enabled:
+开启 `semantic_filter` 时：
 
 ```text
 conversation messages + original query
-  -> select relevant messages
-  -> drop noisy messages
-  -> resolve references
-  -> produce standalone query
+  -> 选择相关消息
+  -> 丢弃噪声消息
+  -> 解析指代关系
+  -> 生成独立检索 query
 ```
 
-The first implementation can be deterministic and conservative. It should avoid inventing entities when the conversation does not provide enough information. If it cannot confidently rewrite the query, it should return the original query and include a warning.
+第一版实现可以是确定性、保守的。它应该避免在对话信息不足时编造实体。如果无法有把握地改写 query，就返回原始 query，并附带 warning。
 
-LLM-based semantic filtering can be added later behind the same interface.
+后续可以在同一个接口背后接入 LLM 版本的 semantic filtering。
 
-## Error Handling
+## 错误处理
 
-The service should use predictable HTTP status codes:
+服务应该使用可预测的 HTTP 状态码：
 
-- `400`: invalid request, empty query, unsupported query understanding strategy.
-- `404`: retrieval completed but no relevant evidence was found.
-- `503`: index or required local dependency is not available.
-- `502`: downstream model or graph dependency failed unexpectedly.
+- `400`：请求非法、query 为空、query understanding strategy 不支持。
+- `404`：检索执行成功，但没有找到相关证据。
+- `503`：索引或必要本地依赖不可用。
+- `502`：下游模型或图谱依赖异常失败。
 
-Graph retrieval should degrade gracefully. If graph retrieval fails, `/api/rag/retrieve` should still return vector contexts with a warning.
+图谱检索应该优雅降级。如果图谱检索失败，`/api/rag/retrieve` 仍然返回向量证据，并附带 warning。
 
-Example warning:
+示例 warning：
 
 ```json
 {
@@ -340,32 +340,32 @@ Example warning:
 }
 ```
 
-## Testing Strategy
+## 测试策略
 
-Tests should cover:
+测试需要覆盖：
 
-- Query understanding disabled returns the original query.
-- `semantic_filter` chooses relevant recent messages and drops unrelated messages.
-- `/api/intent/understand` returns standalone query metadata.
-- `/api/rag/retrieve` returns contexts without generating an answer.
-- `/api/rag/retrieve` supports minimal requests with defaults.
-- Graph failure returns warnings instead of failing the whole request.
-- Invalid query understanding strategy returns `400`.
+- query understanding 关闭时返回原始 query。
+- `semantic_filter` 能选择相关近期消息，并丢弃无关消息。
+- `/api/intent/understand` 返回 standalone query 元数据。
+- `/api/rag/retrieve` 返回 contexts，但不生成 answer。
+- `/api/rag/retrieve` 支持只传 query 的最小请求。
+- 图谱失败时返回 warning，而不是让整个请求失败。
+- 不支持的 query understanding strategy 返回 `400`。
 
-No test should require a real DeepSeek network call.
+测试不能依赖真实 DeepSeek 网络调用。
 
-## Migration Path
+## 演进路径
 
-Phase 1 keeps everything in one repo and one FastAPI process.
+第一阶段保持一个仓库、一个 FastAPI 进程。
 
-Phase 2 can let the future Agent call:
+第二阶段让未来 Agent 调用：
 
 ```text
 POST /api/intent/understand
 POST /api/rag/retrieve
 ```
 
-Phase 3 can split services if reuse pressure appears:
+第三阶段如果出现明确复用压力，再拆成：
 
 ```text
 intent-service
@@ -373,4 +373,4 @@ rag-service
 agent-service
 ```
 
-The contract should remain stable enough that this split is mostly deployment work, not a rewrite.
+公开契约应该保持足够稳定，让未来拆服务主要变成部署层面的工作，而不是重写业务代码。
