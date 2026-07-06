@@ -93,8 +93,8 @@ rag_app/query_understanding/
 
 模块需要支持：
 
-- `enabled=false`：不处理多轮上下文，直接返回原始 query。
-- `enabled=true` 且 `strategy=semantic_filter`：选择相关历史消息、丢弃噪声历史，并生成独立检索 query。
+- `strategy=off`：不处理多轮上下文，直接返回原始 query。
+- `strategy=semantic_filter`：选择相关历史消息、丢弃噪声历史，并生成独立检索 query。
 
 `semantic_filter` 包含很多简化系统里所谓的 condense 能力。API 层不再暴露单独的 `condense` 模式。
 
@@ -141,7 +141,6 @@ rag_app/query_understanding/
     ]
   },
   "queryUnderstanding": {
-    "enabled": true,
     "strategy": "semantic_filter",
     "maxHistoryMessages": 8
   }
@@ -183,7 +182,6 @@ rag_app/query_understanding/
     ]
   },
   "queryUnderstanding": {
-    "enabled": true,
     "strategy": "semantic_filter",
     "maxHistoryMessages": 8
   },
@@ -236,7 +234,6 @@ rag_app/query_understanding/
     ]
   },
   "queryUnderstanding": {
-    "enabled": true,
     "strategy": "semantic_filter",
     "selectedMessageIndexes": [0, 1],
     "droppedMessageIndexes": [],
@@ -303,6 +300,7 @@ rag_app/query_understanding/
 关闭时：
 
 ```text
+strategy = off
 standalone query = original query
 ```
 

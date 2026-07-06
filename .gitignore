@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.chroma/
+.rag_index.json
+.rag_vector_index.json
+.rag_manifest.json
+.rag_conversation.key
+.rag_conversations.sqlite3
+.rag_conversations.sqlite3-*
+logs/
