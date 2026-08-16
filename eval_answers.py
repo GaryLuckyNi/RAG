@@ -44,14 +44,14 @@ def main() -> None:
         verified_answer = append_verified_sources(answer, unique_sources(contexts))
         evaluation = evaluate_answer(
             verified_answer,
-            expected_source=case["expected_source"],
+            expected_sources=case["expected_sources"],
             must_contain=case["must_contain"],
         )
         passed += int(evaluation.passed)
         status = "PASS" if evaluation.passed else "FAIL"
         print(f"[{status}] {index}. {case['question']}")
-        print(f"  expected source: {case['expected_source']}")
-        print(f"  has expected source: {evaluation.has_expected_source}")
+        print(f"  expected sources: {', '.join(case['expected_sources'])}")
+        print(f"  has expected sources: {evaluation.has_expected_sources}")
         print(f"  missing terms: {evaluation.missing_terms or '<none>'}")
         write_trace(
             TraceEvent(
@@ -61,7 +61,7 @@ def main() -> None:
                 metadata={
                     **retrieval_config(os.environ).to_trace_metadata(),
                     "duration_ms": round((perf_counter() - started) * 1000),
-                    "expected_source": case["expected_source"],
+                    "expected_sources": case["expected_sources"],
                     "passed": evaluation.passed,
                     "missing_terms": evaluation.missing_terms,
                     "answer_chars": len(answer),
@@ -86,7 +86,7 @@ def load_answer_eval_cases(path: Path) -> list[dict[str, object]]:
             cases.append(
                 {
                     "question": data["question"],
-                    "expected_source": data["expected_source"],
+                    "expected_sources": list(data["expected_sources"]),
                     "must_contain": list(data.get("must_contain", [])),
                 }
             )

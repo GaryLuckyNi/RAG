@@ -6,7 +6,7 @@ from pathlib import Path
 @dataclass(frozen=True)
 class EvaluationCase:
     question: str
-    expected_source: str
+    expected_sources: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -24,23 +24,23 @@ def load_eval_cases(path: Path | str) -> list[EvaluationCase]:
         cases.append(
             EvaluationCase(
                 question=data["question"],
-                expected_source=data["expected_source"],
+                expected_sources=tuple(data["expected_sources"]),
             )
         )
     return cases
 
 
-def source_hit(expected_source: str, results: list[RetrievalResult]) -> bool:
-    return any(expected_source in result.source for result in results)
+def source_hit(expected_sources: tuple[str, ...] | list[str], results: list[RetrievalResult]) -> bool:
+    return any(expected in result.source for expected in expected_sources for result in results)
 
 
-def recall_at_k(expected_source: str, results: list[RetrievalResult], k: int) -> bool:
-    return source_hit(expected_source, results[:k])
+def recall_at_k(expected_sources: tuple[str, ...] | list[str], results: list[RetrievalResult], k: int) -> bool:
+    return source_hit(expected_sources, results[:k])
 
 
-def reciprocal_rank(expected_source: str, results: list[RetrievalResult]) -> float:
+def reciprocal_rank(expected_sources: tuple[str, ...] | list[str], results: list[RetrievalResult]) -> float:
     for index, result in enumerate(results, start=1):
-        if expected_source in result.source:
+        if any(expected in result.source for expected in expected_sources):
             return 1.0 / index
     return 0.0
 
@@ -59,11 +59,11 @@ def evaluate_retrieval_results(
     reciprocal_rank_sum = 0.0
     for case in cases:
         results = results_by_question.get(case.question, [])
-        if source_hit(case.expected_source, results):
+        if source_hit(case.expected_sources, results):
             hits += 1
-        if recall_at_k(case.expected_source, results, k):
+        if recall_at_k(case.expected_sources, results, k):
             recall_hits += 1
-        reciprocal_rank_sum += reciprocal_rank(case.expected_source, results)
+        reciprocal_rank_sum += reciprocal_rank(case.expected_sources, results)
 
     return {
         "total": total,

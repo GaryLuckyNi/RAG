@@ -34,12 +34,12 @@ def main() -> None:
             for context in contexts
         ]
         results_by_question[case.question] = results
-        hit = source_hit(case.expected_source, results)
+        hit = source_hit(case.expected_sources, results)
         passed += int(hit)
         status = "PASS" if hit else "FAIL"
         sources = ", ".join(result.source for result in results) or "<none>"
         print(f"[{status}] {index}. {case.question}")
-        print(f"  expected: {case.expected_source}")
+        print(f"  expected: {', '.join(case.expected_sources)}")
         print(f"  retrieved: {sources}")
         write_trace(
             TraceEvent(
@@ -49,7 +49,7 @@ def main() -> None:
                 metadata={
                     **retrieval_config(os.environ).to_trace_metadata(),
                     "duration_ms": round((perf_counter() - started) * 1000),
-                    "expected_source": case.expected_source,
+                    "expected_sources": list(case.expected_sources),
                     "hit": hit,
                 },
             )

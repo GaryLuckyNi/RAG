@@ -113,12 +113,81 @@ python eval_retrieval.py
 评估集在 `evals/retrieval.jsonl`，每一行是一个问题和它应该命中的来源：
 
 ```json
-{"question":"RAG 是什么？","expected_source":"example.md · RAG 入门示例 · chunk 1"}
+{"question":"RAG 是什么？","expected_sources":["example.md · RAG 入门示例 · chunk 1"]}
 ```
 
 这个脚本不会调用 DeepSeek，只检查检索是否找到了正确 chunk。当前会输出 `source hit rate`、`Recall@K` 和 `MRR`，用于比较不同 chunk 策略、embedding 模型、rerank 模型和参数。生产 RAG 通常会维护几十到几百条这种真实问题，并跟踪指标趋势。
 
-## 8. 运行答案评估
+## 8. 运行工业级 Eval 第一版
+
+```bash
+python eval_rag.py
+```
+
+`eval_rag.py` 是面向真实项目的评估入口，当前先覆盖 RAG 服务最关键的检索与上下文质量，不调用 DeepSeek，也不接 LLM-as-judge。它会：
+
+- 读取 JSONL 评估集，标准来源字段为 `expected_sources`。
+- 对每条 case 调用当前 RAG 检索链路。
+- 计算 `passRate`、`Recall@K`、`Precision@K`、`MRR`、`NDCG@K`。
+- 统计上下文长度、重复来源率等 context 质量信号。
+- 按 `category` 汇总，方便区分基础问题、对比问题、排障问题等不同能力。
+- 输出 JSON 和 Markdown 报告到 `evals/reports/`。
+- 写入 `logs/rag_traces.jsonl`，保留每条 case 的检索参数和来源。
+
+推荐的新评估集格式：
+
+```json
+{"id":"case-1","category":"basic","difficulty":"normal","question":"RAG 是什么？","expected_sources":["example.md · RAG 入门示例 · chunk 1"],"retrieval":{"topK":4}}
+```
+
+完整字段模板见 `evals/retrieval_full_example.jsonl`，字段含义见 `docs/eval_dataset_fields.md`。真实项目里建议先复制完整模板，再按当前 case 的评估目标删减可选字段。
+
+新增或修改评估集后，先做本地校验：
+
+```bash
+python eval_dataset_check.py evals/retrieval.jsonl
+```
+
+也可以一次校验多个文件：
+
+```bash
+python eval_dataset_check.py evals/retrieval.jsonl evals/answers.jsonl
+```
+
+校验器会检查 JSONL 是否合法、`id` 是否重复、`question` 和 `expected_sources` 是否为空、`category` 和 `difficulty` 是否在允许范围内。
+
+可用参数：
+
+```bash
+python eval_rag.py --dataset evals/retrieval.jsonl --k 4 --report-dir evals/reports
+```
+
+多个评估集可以合并运行：
+
+```bash
+python eval_rag.py \
+  --dataset evals/retrieval_basic.jsonl \
+  --dataset evals/retrieval_hard.jsonl
+```
+
+如果要把它放进 CI，可以加：
+
+```bash
+python eval_rag.py --fail-on-regression
+```
+
+如果要和上一份报告做回归门禁：
+
+```bash
+python eval_rag.py \
+  --baseline-report evals/reports/baseline.json \
+  --regression-tolerance 0.02 \
+  --fail-on-regression
+```
+
+这会读取 baseline JSON 的 `summary`，逐项比较当前指标。指标下降超过 `--regression-tolerance` 才算退化，避免小幅浮动误伤 CI。`--fail-on-regression` 在任意 case 未通过或 baseline 指标退化时返回非 0。
+
+## 9. 运行答案评估
 
 ```bash
 python eval_answers.py
@@ -127,7 +196,7 @@ python eval_answers.py
 答案评估集在 `evals/answers.jsonl`，每一行包含问题、期望来源和答案必须包含的关键事实：
 
 ```json
-{"question":"RAG 是什么？","expected_source":"example.md · RAG 入门示例 · chunk 1","must_contain":["检索增强生成"]}
+{"question":"RAG 是什么？","expected_sources":["example.md · RAG 入门示例 · chunk 1"],"must_contain":["检索增强生成"]}
 ```
 
 这个脚本会调用 DeepSeek，检查两件事：
@@ -137,9 +206,9 @@ python eval_answers.py
 
 这不是完整的自动评分系统，但已经是 groundedness eval 的最小雏形。生产系统会继续加入 LLM-as-judge、人工标注集、幻觉分类、引用准确率和回归趋势。
 
-## 9. 查看 trace 日志
+## 10. 查看 trace 日志
 
-`ask.py`、`eval_retrieval.py` 和 `eval_answers.py` 会把运行记录写到：
+`ask.py`、`eval_retrieval.py`、`eval_rag.py` 和 `eval_answers.py` 会把运行记录写到：
 
 ```text
 logs/rag_traces.jsonl
@@ -147,14 +216,14 @@ logs/rag_traces.jsonl
 
 每一行是一个 JSON 事件，包含：
 
-- `kind`：`ask`、`eval_retrieval` 或 `eval_answer`
+- `kind`：`ask`、`eval_retrieval`、`eval_rag` 或 `eval_answer`
 - `question`：用户问题
 - `sources`：最终检索来源
 - `metadata`：检索参数、filter、耗时、是否命中等
 
 `logs/` 已经写入 `.gitignore`，不会上传到 GitHub。生产系统通常会把这些 trace 写入数据库、OpenTelemetry、Langfuse、Arize Phoenix 或自建日志平台。
 
-## 10. 文档变更检测
+## 11. 文档变更检测
 
 `ingest.py` 会维护一个本地 manifest：
 
@@ -199,6 +268,7 @@ logs/rag_traces.jsonl
 - `rag_app/entity_extraction.py`：用确定性规则从 chunk 中抽取实体和关系。
 - `rag_app/graph_store.py`：封装可选 Neo4j 图谱写入；未启用图谱时使用空实现。
 - `rag_app/evals.py`：读取评估集并判断检索是否命中预期来源。
+- `rag_app/eval/`：工业级 eval 第一版，包含数据集加载、检索指标、上下文指标、报告和回归比较。
 - `rag_app/answer_eval.py`：检查答案是否包含预期来源和关键事实。
 - `rag_app/generation.py`：调用 DeepSeek 生成答案。
 - `rag_app/tracing.py`：写入本地 JSONL trace 日志。
@@ -210,6 +280,8 @@ logs/rag_traces.jsonl
 - `ingest.py`：建立本地向量索引。
 - `ask.py`：检索并调用 DeepSeek 回答。
 - `eval_retrieval.py`：运行检索评估，不调用大模型。
+- `eval_rag.py`：运行工业级 RAG 检索与上下文评估，输出 JSON/Markdown 报告。
+- `eval_dataset_check.py`：本地校验 eval JSONL 数据集。
 - `eval_answers.py`：运行答案评估，会调用 DeepSeek。
 
 ## 当前检索方式

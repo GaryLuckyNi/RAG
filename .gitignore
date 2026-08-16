@@ -12,3 +12,4 @@ __pycache__/
 .rag_conversations.sqlite3
 .rag_conversations.sqlite3-*
 logs/
+evals/reports/

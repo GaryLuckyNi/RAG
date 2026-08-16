@@ -10,7 +10,7 @@ class EvalAnswersTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "answers.jsonl"
             path.write_text(
-                '{"question":"Q","expected_source":"S","must_contain":["A","B"]}\n',
+                '{"question":"Q","expected_sources":["S"],"must_contain":["A","B"]}\n',
                 encoding="utf-8",
             )
 
@@ -18,7 +18,7 @@ class EvalAnswersTest(unittest.TestCase):
 
         self.assertEqual(
             cases,
-            [{"question": "Q", "expected_source": "S", "must_contain": ["A", "B"]}],
+            [{"question": "Q", "expected_sources": ["S"], "must_contain": ["A", "B"]}],
         )
 
     def test_append_verified_sources(self):

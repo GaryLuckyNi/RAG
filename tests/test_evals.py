@@ -10,7 +10,7 @@ class EvalsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "cases.jsonl"
             path.write_text(
-                '{"question":"RAG 是什么？","expected_source":"example.md · RAG 入门示例 · chunk 1"}\n',
+                '{"question":"RAG 是什么？","expected_sources":["example.md · RAG 入门示例 · chunk 1"]}\n',
                 encoding="utf-8",
             )
 
@@ -21,18 +21,18 @@ class EvalsTest(unittest.TestCase):
             [
                 EvaluationCase(
                     question="RAG 是什么？",
-                    expected_source="example.md · RAG 入门示例 · chunk 1",
+                    expected_sources=("example.md · RAG 入门示例 · chunk 1",),
                 )
             ],
         )
 
-    def test_source_hit_matches_expected_source_substring(self):
+    def test_source_hit_matches_expected_sources_substring(self):
         results = [
             RetrievalResult(source="example.md · RAG 入门示例 · chunk 1", text="RAG content"),
         ]
 
-        self.assertTrue(source_hit("RAG 入门示例", results))
-        self.assertFalse(source_hit("missing.md", results))
+        self.assertTrue(source_hit(("RAG 入门示例",), results))
+        self.assertFalse(source_hit(("missing.md",), results))
 
     def test_reciprocal_rank_returns_inverse_rank(self):
         results = [
@@ -40,13 +40,13 @@ class EvalsTest(unittest.TestCase):
             RetrievalResult(source="target.md · chunk 1", text="B"),
         ]
 
-        self.assertEqual(reciprocal_rank("target.md", results), 0.5)
-        self.assertEqual(reciprocal_rank("missing.md", results), 0.0)
+        self.assertEqual(reciprocal_rank(("target.md",), results), 0.5)
+        self.assertEqual(reciprocal_rank(("missing.md",), results), 0.0)
 
     def test_evaluate_retrieval_results_reports_metrics(self):
         cases = [
-            EvaluationCase(question="q1", expected_source="a.md"),
-            EvaluationCase(question="q2", expected_source="b.md"),
+            EvaluationCase(question="q1", expected_sources=("a.md",)),
+            EvaluationCase(question="q2", expected_sources=("b.md",)),
         ]
         results_by_question = {
             "q1": [RetrievalResult(source="a.md · chunk 1", text="A")],
