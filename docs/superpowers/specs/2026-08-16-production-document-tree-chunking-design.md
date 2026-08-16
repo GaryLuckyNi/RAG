@@ -104,12 +104,14 @@ class DocumentCleaner(Protocol):
 ```python
 @dataclass(frozen=True)
 class GovernanceResult:
-    document: DocumentTree
+    document: DocumentTree | None
     chunks: tuple[ChunkRecord, ...]
     duplicate: DuplicateDecision
     quality: QualityReport
     object_manifests: tuple[ObjectManifest, ...]
 ```
+
+原始内容精确重复会在 Cleaner/Parser 之前短路，此时 `document=None`、`chunks=()`，`quality.status="skipped_duplicate"`。清洗正文精确重复发生在 Parser 之后，因此可以保留 `document`，但仍不生成 chunks。调用方必须先检查 `duplicate.action`，不能假设结果总有可索引内容。
 
 ## HTML 治理流水线
 
