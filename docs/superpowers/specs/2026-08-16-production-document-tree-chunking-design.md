@@ -15,6 +15,7 @@
 
 - 本轮只注册 HTML Parser，不实现 Markdown、PDF、DOCX、XLSX 的生产 Parser。
 - 未注册格式返回明确的 `UnsupportedDocumentFormatError`，不静默产生空文档。
+- 新治理管线直接替换旧文档摄取路径，不保留旧接口、兼容适配器、功能开关或双轨运行。
 - OSS 只定义 Schema 和端口，`NoopObjectStore.upload()` 方法保留 docstring 后使用 `pass`，不连接任何真实对象存储。
 - 不在本轮引入任务队列、分布式锁、租户计费、审批界面、Milvus 或 Elasticsearch。
 - 不实现真实 URL 爬取。管线接收已获取的 HTML 字符串和来源 metadata，网络采集后续作为独立 Connector 接入。
@@ -322,12 +323,20 @@ def build_chunks(document: DocumentTree) -> tuple[ChunkRecord, ...]:
 
 简单的 property 或 dataclass 字段不写冗余注释；每个函数和方法必须有 docstring。
 
-## 兼容策略
+## 重构与删除策略
 
-- 现有 `DocumentPart`、`load_document_parts()`、`chunk_document_part_text()` 和检索 API 不删除。
-- 新 HTML 治理链路以独立 API 运行，不立即替换 `ingest.py` 全部格式处理。
-- 为 HTML 提供从 `GovernanceResult` 投影到旧 Chroma 输入的转换函数，便于后续逐步迁移。
-- 不修改用户当前未提交的 Eval 文件和相关代码。
+本轮采用一次性迁移，不把新架构叠加在旧架构上：
+
+1. `DataGovernancePipeline` 成为文档摄取的唯一入口，`ingest.py` 直接消费 `SourceDocument -> GovernanceResult -> ChunkRecord`。
+2. 迁移调用方后，删除旧 `DocumentPart`、`load_document_parts()`、`load_structured_text_parts()`、`chunk_document_part_text()`、`markdown_chunk_text()` 以及旧 HTML DOM 展平实现，不提供同名 facade。
+3. `rag_app/document_parts.py` 和 `rag_app/chunking.py` 若迁移后没有仍在使用的职责，则删除整个文件；仍有独立职责时，只保留与新治理管线无关且确实被调用的代码，不保留死代码。
+4. `rag_app/metadata.py` 改为直接消费 `ChunkRecord`；旧 metadata builder 若无调用方则删除。
+5. 旧 Chroma 写入处直接读取 `ChunkRecord.text`、`ChunkRecord.embedding_text` 和 metadata，不增加 `GovernanceResult -> DocumentPart` 转换层。
+6. Markdown、PDF、DOCX 等尚未接入的格式明确失败，不回退到旧解析器。它们后续通过新的 Parser Adapter 接入。
+7. 删除或重写只验证旧接口的测试；仍处于产品范围内的行为必须迁移到新测试，不能通过保留兼容代码让旧断言继续通过。
+8. 用户当前未提交且与治理重构无关的 Eval 改动保持不动；若测试或 import 确实被本轮接口变更影响，只做必要迁移并单独说明。
+
+迁移完成的判定不是“新旧两套都能运行”，而是仓库中只剩一条 HTML 治理路径，且通过静态搜索确认不存在旧接口调用。
 
 ## 测试
 
@@ -356,7 +365,9 @@ def build_chunks(document: DocumentTree) -> tuple[ChunkRecord, ...]:
 
 ### 回归
 
-- 现有测试套件全部通过。
+- 与旧接口契约绑定的测试删除或改写为新模型测试，不以兼容旧断言为目标。
+- 所有仍在范围内的现有测试以及迁移后的完整测试套件通过。
+- 静态搜索确认旧 `DocumentPart` 管线、旧 HTML 解析器和旧切块入口没有残留调用。
 - 新增代码中所有函数/方法都有非空 docstring，并用自动测试检查。
 
 ## 验收标准
@@ -366,4 +377,5 @@ def build_chunks(document: DocumentTree) -> tuple[ChunkRecord, ...]:
 3. 精确去重、MinHash 近似去重、结构切块和质量门禁均有可运行实现。
 4. OSS 上传实现为明确的 `pass`，但 Schema、object key、哈希、manifest 和测试完整。
 5. 新增/修改方法全部有方法级 docstring。
-6. 旧公开函数和现有测试保持兼容。
+6. `ingest.py` 已迁移到新治理模型，HTML 摄取不存在新旧双路或兼容转换层。
+7. 旧治理入口和无调用的实现已删除，未支持格式明确抛出 `UnsupportedDocumentFormatError`。
