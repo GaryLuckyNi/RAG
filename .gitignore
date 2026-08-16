@@ -13,3 +13,4 @@ __pycache__/
 .rag_conversations.sqlite3-*
 logs/
 evals/reports/
+.worktrees/
